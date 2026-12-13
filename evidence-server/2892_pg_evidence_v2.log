@@ -1,0 +1,68 @@
+=== 2892 迁移与表结构证据（v2 重出：不含 pytest，测试固定用 SQLite）
+--- downgrade base
+exit=0
+--- upgrade head
+exit=0
+--- downgrade -1
+exit=0
+--- upgrade head
+exit=0
+--- alembic check
+No new upgrade operations detected.
+exit=0
+--- psql \\d deposits
+                                         Table "public.deposits"
+         Column         |           Type           | Collation | Nullable |           Default            
+------------------------+--------------------------+-----------+----------+------------------------------
+ id                     | uuid                     |           | not null | 
+ org_id                 | uuid                     |           | not null | 
+ site_id                | uuid                     |           |          | 
+ created_at             | timestamp with time zone |           | not null | 
+ created_by             | character varying(64)    |           | not null | 
+ updated_at             | timestamp with time zone |           | not null | 
+ deleted_at             | timestamp with time zone |           |          | 
+ contract_id            | uuid                     |           | not null | 
+ company_name           | character varying(200)   |           | not null | 
+ deposit_installment_id | uuid                     |           |          | 
+ receivable_amount      | integer                  |           | not null | 
+ received_amount        | integer                  |           | not null | 0
+ balance_cents          | integer                  |           | not null | 0
+ status                 | character varying(32)    |           | not null | 'pending'::character varying
+ payer_name             | character varying(200)   |           | not null | 
+Indexes:
+    "deposits_pkey" PRIMARY KEY, btree (id)
+    "ix_deposits_contract_id" btree (contract_id)
+    "ix_deposits_org_id" btree (org_id)
+    "ix_deposits_site_id" btree (site_id)
+    "uq_deposits_installment" UNIQUE CONSTRAINT, btree (deposit_installment_id)
+Check constraints:
+    "ck_deposits_balance_cents_non_negative" CHECK (balance_cents >= 0)
+    "ck_deposits_receivable_non_negative" CHECK (receivable_amount >= 0)
+    "ck_deposits_received_non_negative" CHECK (received_amount >= 0)
+    "ck_deposits_status" CHECK (status::text = ANY (ARRAY['pending'::character varying, 'held'::character varying, 'partially_released'::character varying, 'released'::character varying]::text[]))
+Referenced by:
+    TABLE "release_requests" CONSTRAINT "release_requests_deposit_id_fkey" FOREIGN KEY (deposit_id) REFERENCES deposits(id) ON DELETE RESTRICT
+    TABLE "writeoffs" CONSTRAINT "writeoffs_deposit_id_fkey" FOREIGN KEY (deposit_id) REFERENCES deposits(id) ON DELETE RESTRICT
+
+--- psql \\d event_dedup
+                       Table "public.event_dedup"
+   Column   |           Type           | Collation | Nullable | Default 
+------------+--------------------------+-----------+----------+---------
+ id         | uuid                     |           | not null | 
+ org_id     | uuid                     |           | not null | 
+ site_id    | uuid                     |           |          | 
+ created_at | timestamp with time zone |           | not null | 
+ created_by | character varying(64)    |           | not null | 
+ updated_at | timestamp with time zone |           | not null | 
+ deleted_at | timestamp with time zone |           |          | 
+ event_id   | character varying(128)   |           | not null | 
+ handler    | character varying(64)    |           | not null | 
+ stream     | character varying(128)   |           | not null | 
+Indexes:
+    "event_dedup_pkey" PRIMARY KEY, btree (id)
+    "ix_event_dedup_org_id" btree (org_id)
+    "ix_event_dedup_site_id" btree (site_id)
+    "uq_event_dedup_event_handler" UNIQUE CONSTRAINT, btree (event_id, handler)
+
+--- 说明
+pytest 未在 PostgreSQL 上运行：tests/conftest.py 把库地址写死为 sqlite://，最新本地结果见 repo/test.log
