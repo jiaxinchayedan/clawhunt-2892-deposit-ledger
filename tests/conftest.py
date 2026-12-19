@@ -1,21 +1,46 @@
-"""测试夹具：SQLite 内存库 + create_all（本环境无 PostgreSQL 服务）。
+"""测试夹具。
+
+数据库：
+- 默认 SQLite 内存库 + create_all，不需要外部服务（本地开发用）；
+- 设置 DEPOSIT_TEST_DATABASE_URL 后改用该库（PostgreSQL 16 实跑用）：先在目标库执行
+  `alembic upgrade head` 并核对 alembic_version 已到 head（不调 create_all），
+  每个用例开始前清空六张业务表。
 
 所有测试数据均为虚构。
 """
 
+import os
+import subprocess
+import sys
 import uuid
 from datetime import date
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 from app.db import get_db
 from app.main import app
 from app.models import Base, FeeItem
 from app.services import deposit_ledger
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+TEST_DATABASE_URL = os.environ.get("DEPOSIT_TEST_DATABASE_URL", "").strip()
+USE_TEST_DB = bool(TEST_DATABASE_URL)
+
+# 六张表一次列全：TRUNCATE 在同一条语句里自行处理外键依赖。
+BUSINESS_TABLES = (
+    "event_dedup",
+    "release_approvals",
+    "release_requests",
+    "writeoffs",
+    "deposits",
+    "fee_items",
+)
 
 ORG_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")
 SITE_ID = uuid.UUID("00000000-0000-4000-8000-000000000002")
@@ -35,19 +60,80 @@ MANAGER_HEADERS = {
 }
 
 
-@pytest.fixture()
-def session():
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+def _alembic_upgrade_head(url: str) -> None:
+    """在目标库上执行 alembic upgrade head，并核对版本号已到 head。"""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    env = dict(os.environ, DATABASE_URL=url)
+    proc = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
     )
-    Base.metadata.create_all(engine)
+    print("== alembic upgrade head ==")
+    print((proc.stdout or proc.stderr).strip())
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"alembic upgrade head 失败（exit={proc.returncode}）：\n{proc.stdout}\n{proc.stderr}"
+        )
+
+    cfg = Config(str(REPO_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(REPO_ROOT / "migrations"))
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+    check_engine = create_engine(url)
+    try:
+        with check_engine.connect() as conn:
+            version = conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar()
+    finally:
+        check_engine.dispose()
+    print(f"alembic_version={version} head={head}")
+    assert version == head, f"迁移未到 head：{version} != {head}"
+
+
+def _reset_tables(engine) -> None:
+    """清空六张业务表，让每个用例从干净状态开始。"""
+    with engine.begin() as conn:
+        if engine.dialect.name == "postgresql":
+            conn.exec_driver_sql("TRUNCATE TABLE " + ", ".join(BUSINESS_TABLES))
+        else:
+            for table in BUSINESS_TABLES:
+                conn.exec_driver_sql(f"DELETE FROM {table}")
+
+
+@pytest.fixture(scope="session")
+def migrated_engine():
+    """设置 DEPOSIT_TEST_DATABASE_URL 时返回按迁移建好表的引擎，否则返回 None。"""
+    if not USE_TEST_DB:
+        yield None
+        return
+    _alembic_upgrade_head(TEST_DATABASE_URL)
+    eng = create_engine(TEST_DATABASE_URL, poolclass=NullPool)
+    yield eng
+    eng.dispose()
+
+
+@pytest.fixture()
+def session(migrated_engine):
+    if migrated_engine is not None:
+        engine = migrated_engine
+        _reset_tables(engine)
+    else:
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     s = factory()
     try:
         yield s
     finally:
         s.close()
-        engine.dispose()
+        if migrated_engine is None:
+            engine.dispose()
 
 
 @pytest.fixture()

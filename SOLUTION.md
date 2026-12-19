@@ -1,4 +1,4 @@
-﻿# 押金台账：收取、抵扣与退还记录（订单 2892）交付说明
+# 押金台账：收取、抵扣与退还记录（订单 2892）交付说明
 
 ## 做了什么
 
@@ -41,7 +41,12 @@ python -m pytest -v
 
 已实际执行并留有输出：
 
-- `python -m pytest`：**25 passed**，1 warning（starlette 对 httpx 的弃用提示），输出见 `repo/test.log`。测试夹具使用 SQLite 内存库（`repo/tests/conftest.py`）。
+- `python -m pytest`（本地，SQLite 内存库）：**25 passed**，1 warning（starlette 对 httpx 的弃用提示），输出见 `repo/test.log`。测试夹具默认使用 SQLite 内存库（`repo/tests/conftest.py`）；设置 `DEPOSIT_TEST_DATABASE_URL` 后改为在指定库上先跑 `alembic upgrade head`、核对版本已到 head，再跑用例。
+- **PostgreSQL 16 全量用例**（容器 `clawhunt-pg16`，本单专用库 `clawhunt_2892`）：空库 → `alembic upgrade head`（退出码 0，`alembic_version=0001_deposit_ledger`）→ `python -m pytest -vv -s`，结果 **25 passed / 0 failed / 0 skipped，退出码 0**，日志 `evidence-server/pg16_alembic_upgrade.log`、`evidence-server/pg16_pytest_full.log`。
+- **真库约束探针**（`evidence-server/pg16_constraints_probe.log`）：`ck_deposits_balance_cents_non_negative`（插入与更新负余额均被拒，sqlstate 23514）、`uq_deposits_installment` 与 `uq_event_dedup_event_handler`（重复插入被拒，sqlstate 23505）、`writeoffs_deposit_id_fkey` 与 `release_requests_deposit_id_fkey`（删除有子记录的押金被拒，sqlstate 23503）；删除无子记录的押金成功，说明拒绝确实来自 RESTRICT 外键。
+- **并发幂等探针**（`evidence-server/pg16_concurrency_idempotency.log`）：两个线程同时确认同一笔抵扣 20 轮，最终状态均为余额只扣一次（balance=380000、分期 received=120000、核销 1 条）——注意这一项两个线程都提交了事务，最终一致来自应用层先读后写（写绝对值），库层没有针对重复确认的行锁或唯一约束；两个线程同时投递同一 `event_id` 20 轮，均为核销 1 条 + 退还申请 1 条 + `event_dedup` 1 条，20 轮都由 `uq_event_dedup_event_handler`（23505）挡下输家并整体回滚。
+- **Redis 消费者实跑**（Redis 7，db 2，流 `deposit.release_requested`、组 `deposit-ledger`；日志 `evidence-server/redis_consumer_run_once.log`、`evidence-server/redis_consumer_dedup.log`）：创建消费组 → `XADD` 投递 → `run_once()` 用 `XREADGROUP` 读取 → `handle_event` 处理（`skipped=False`，生成 1 条核销与 1 条退还申请）→ `XACK` 返回 1，`XPENDING` 归零；同一 `event_id` 再投递一次，`handle_event` 返回 `skipped=True`，库内行数不变。
+- **README 同步**：`repo/README.md` 中「测试未在 PostgreSQL 16 上运行」「`run_once()` 未实跑」「同一套测试没有在 PG16 上跑过」三处已失效的表述已同步更新，其余内容未改。
 - 迁移往返与 `alembic check`（PostgreSQL 16，日志 `evidence-server/2892_pg_evidence_v2.log`）：`downgrade base` / `upgrade head` / `downgrade -1` / `upgrade head` / `alembic check` 五条命令**退出码均为 0**，`alembic check` 输出 `No new upgrade operations detected.`。
 - `psql \d deposits`：含 `"ck_deposits_balance_cents_non_negative" CHECK (balance_cents >= 0)`、`uq_deposits_installment` 唯一约束，以及 `release_requests` / `writeoffs` 指向它的 `ON DELETE RESTRICT` 外键。
 - `psql \d event_dedup`：含 `uq_event_dedup_event_handler` 唯一约束与 `ix_event_dedup_org_id`、`ix_event_dedup_site_id` 索引。
@@ -49,7 +54,7 @@ python -m pytest -v
 ## 已知限制
 
 - S2-IAM 与 S4-FIN-001 分期目前是接口桩（`app/stubs/iam_stub.py`、`app/stubs/finance.py`），生产接入时按 README「对接点」一节替换对应函数。
-- 事件消费者的 `run_once()` 依赖真实 Redis，测试覆盖的是 `handle_event()` 与 `parse_event()`；消费组的拉取与 ACK 需在部署环境按 `REDIS_URL` 配置后启用。
+- 事件消费者的 `run_once()` 已在真实 Redis 上实跑（读取 → 处理 → ACK 全过程与同一 `event_id` 的去重，日志 `evidence-server/redis_consumer_run_once.log`、`evidence-server/redis_consumer_dedup.log`）；`run_forever()` 常驻循环未实跑，部署时按 `REDIS_URL` 启用消费组。
 - 退还申请金额在发起时按「押金余额 − 已发起核销额」一次算定，之后余额变化不会自动重算已发起的申请。
 
 ## 回滚方式

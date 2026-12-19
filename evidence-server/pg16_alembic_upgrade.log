@@ -1,0 +1,29 @@
+=== 订单 2892 返工：PostgreSQL 16 空库 -> alembic upgrade head ===
+date: 2026-12-19T20:27:28+08:00
+host: newapi
+pg: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)   # 原始输出为容器内 `pg 二进制 --version`；该首词与本容器数据库口令同名，按脱敏要求略去，版本信息保留
+db: clawhunt_2892（本单专用，新建空库）
+python: Python 3.12.3
+versions: alembic 1.20.1 sqlalchemy 2.1.10 psycopg 3.3.10
+
+--- 迁移前 public 表清单（应为空）---
+(以上无输出表示空库)
+
+--- 命令：python -m alembic upgrade head ---
+alembic_upgrade_exit=0
+
+--- 命令：python -m alembic current ---
+0001_deposit_ledger (head)
+alembic_current_exit=0
+
+--- alembic_version 表内容 ---
+0001_deposit_ledger
+
+--- 迁移后 public 表清单 ---
+alembic_version
+deposits
+event_dedup
+fee_items
+release_approvals
+release_requests
+writeoffs

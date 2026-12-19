@@ -1,0 +1,66 @@
+# 订单 2892 返工：本地待发布内容 与 远程实跑所用代码 的 MD5 对照
+
+生成时间（服务器）：2026-12-19T20:33:11+08:00
+本地待发布目录：C:\minicode\clawhunt\tmp\publish-rev\clawhunt-2892-deposit-ledger\
+远程实跑目录：root@139.9.217.108:/root/clawhunt-delivery/2892-rework/（repo/ 与 evidence-server/）
+算法：MD5。本地用 PowerShell Get-FileHash -Algorithm MD5，远程用 md5sum；两侧逐文件比对。
+格式：<MD5>  <文件>  <结论>；若两侧不一致，会分别列出两个 MD5。
+
+## 一、repo/（38 个文件）
+
+42addb87513d03d4220dc1a3f59dc00a  repo/.gitignore  一致
+8cda3d8c92c9685646794b2b2b02bcfa  repo/README.md  一致
+f6ccf861568d76a997a31822332f8179  repo/alembic.ini  一致
+5ea4fce2f70c2019dbdd19c7f15e18a1  repo/app/__init__.py  一致
+1c43c212ca0298a1d56cb70326c83004  repo/app/api/__init__.py  一致
+8c31133dd06a207ff3da8569654f6d4c  repo/app/api/deposits.py  一致
+001f7570d9774dd3dcf8d98573c7dada  repo/app/api/finance.py  一致
+ed4454839e96b218639bed51a830cdad  repo/app/clock.py  一致
+96841679e42f7a7be7ee04467403be3f  repo/app/config.py  一致
+3a94b3b07d1ba7df16cd7966f7067f1b  repo/app/consumers/__init__.py  一致
+5f0c36a76ec14ec3a6c4425cc3bf0a76  repo/app/consumers/deposit_received.py  一致
+8d3baed56fb57d0cf68ff733ad5f7bda  repo/app/consumers/deposit_release_requested.py  一致
+f91c57b06c1c46ea28d7eac30fb60696  repo/app/db.py  一致
+64160745e0cf8afdd9a32f43063fc34c  repo/app/errors.py  一致
+5f660e294d113cc3a196a58bdb10dfab  repo/app/main.py  一致
+c6fdd5fca124b36633e4771f801a0cac  repo/app/models/__init__.py  一致
+9fe6a3bf710bc99a798f0879b9b747ff  repo/app/models/base.py  一致
+e2b01b4c4fe1a0fdf3ac9ffd0cbbfa64  repo/app/models/deposit.py  一致
+9cfd1eef536cb733c9246136bab3b9e5  repo/app/models/fee_item.py  一致
+9a87a631c1a872084627cdba584fd86e  repo/app/services/__init__.py  一致
+bd6dc6001bbb654597710db7a6c52f6c  repo/app/services/deposit_ledger.py  一致
+ffd84ebd4a1f9daa9ba01a94ffe91274  repo/app/services/invoicing.py  一致
+ec884ddc02edb1bd65cd9eef34a47de0  repo/app/stubs/__init__.py  一致
+beb6c7f40c1ea2d8c84feb347cdc3f90  repo/app/stubs/finance.py  一致
+fe0b9925645e7f6a03101efbb6849be2  repo/app/stubs/iam_stub.py  一致
+9147655bcb5f6b1a961dcb09a2cded64  repo/migrations/env.py  一致
+984bf235be46284e8e3f890d5d584ff7  repo/migrations/script.py.mako  一致
+9cc4c5f87090f40303b4b14130cf79b4  repo/migrations/versions/0001_deposit_ledger.py  一致
+4a7ad83d6d7efb3b52eccf4c6420215f  repo/pytest.ini  一致
+cee18f540ba857a552d8ccba45db2b6e  repo/requirements.txt  一致
+a1de33477a346b9c9a5afde0aec6b82c  repo/test.log  一致
+d41d8cd98f00b204e9800998ecf8427e  repo/tests/__init__.py  一致
+d7518c3e3c6e51f48c6492fe58392b7f  repo/tests/conftest.py  一致
+5c8a432b2b77f2e458bf5e0341edda78  repo/tests/test_deposit_offset.py  一致
+6a4cfd3af71eefa48e6fdd0e9de77b54  repo/tests/test_deposit_refund.py  一致
+8a7f8e2d2165fac086d44a521e8634d6  repo/tests/test_invoicing.py  一致
+1b20ec9481d16296ccb732f2ede4023a  repo/tests/test_refund_execution.py  一致
+927196054ba3f4e6d361b7d4b669b52a  repo/tests/test_release_flow.py  一致
+
+## 二、evidence-server/（8 个文件）
+
+ac34f53b1875258f73c940d0db6393f7  evidence-server/2892_pg_evidence.log  仅本地（返工前既有日志，本次未在服务器重新生成）
+24636995e00c84765e223b2be988723b  evidence-server/2892_pg_evidence_v2.log  仅本地（返工前既有日志，本次未在服务器重新生成）
+387fc508e233f68d46df6669549b3641  evidence-server/pg16_alembic_upgrade.log  一致（服务器实跑产出，下载后逐字节相同）
+c1c34e818f27b47c8963dff0775662d0  evidence-server/pg16_concurrency_idempotency.log  一致（服务器实跑产出，下载后逐字节相同）
+ae91f3ff92ee1788cc805ae29b96a729  evidence-server/pg16_constraints_probe.log  一致（服务器实跑产出，下载后逐字节相同）
+56177a51662718cda0aae807dae5abe3  evidence-server/pg16_pytest_full.log  一致（服务器实跑产出，下载后逐字节相同）
+76bf3e7c256b95ac8ca6f54b1b7d2f61  evidence-server/redis_consumer_dedup.log  一致（服务器实跑产出，下载后逐字节相同）
+fab82dae942422fcbe8b4546947a77e3  evidence-server/redis_consumer_run_once.log  一致（服务器实跑产出，下载后逐字节相同）
+
+## 三、说明
+
+- repo/ 对照不含 `__pycache__/`、`.pytest_cache/`、`*.pyc`（仓库 .gitignore 已忽略；远程实跑会产生这些缓存，不参与对照）。
+- README.md 在实跑结束后做了文档更新并重新上传；app/、tests/、migrations/、alembic.ini、pytest.ini 自实跑起未再改动。
+- 待发布目录内的 repo/ 与订单目录 deliveries/2026-12-13-p2892-deposit-ledger/repo/ 内容一致，唯一差异是 repo/test.log：订单目录里是 UTF-16LE，发布目录按「UTF-8 无 BOM、LF」要求转成了 UTF-8（文本内容相同）。
+- 本文件自身（md5-parity-rework.txt）不登记 MD5。

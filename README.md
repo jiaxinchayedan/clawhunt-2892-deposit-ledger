@@ -52,13 +52,14 @@ test.log                        本仓库最近一次 pytest 的真实输出
 
 | 变量 | 说明 |
 | --- | --- |
-| `DATABASE_URL` | SQLAlchemy 连接串，如 `postgresql+psycopg://user:pass@host:5432/db` |
+| `DATABASE_URL` | SQLAlchemy 连接串，如 `postgresql+psycopg://user:***@host:5432/db` |
 | `REDIS_URL` | 事件消费者连接串 |
 | `IAM_BASE_URL` / `IAM_TOKEN` | S2-IAM 接入地址与凭据（桩模式下可不设） |
 | `DEPOSIT_STREAM` / `DEPOSIT_GROUP` / `DEPOSIT_CONSUMER` | 消费者流名、组名、消费者名（可选） |
+| `DEPOSIT_TEST_DATABASE_URL` | 仅测试用：设置后夹具在该库上跑迁移并用它跑用例（不设则用 SQLite 内存库） |
 
 ```bash
-export DATABASE_URL='postgresql+psycopg://user:pass@localhost:5432/deposit'
+export DATABASE_URL='postgresql+psycopg://user:***@localhost:5432/deposit'
 alembic upgrade head
 uvicorn app.main:app
 ```
@@ -69,7 +70,9 @@ uvicorn app.main:app
 python -m pytest -v
 ```
 
-测试使用 SQLite 内存库 + `create_all`（见 `tests/conftest.py`），不依赖 PostgreSQL 与 Redis。
+默认使用 SQLite 内存库 + `create_all`（见 `tests/conftest.py`），不依赖 PostgreSQL 与 Redis；
+设置 `DEPOSIT_TEST_DATABASE_URL`（PostgreSQL 连接串）后，夹具改为在该库上执行 `alembic upgrade head`、
+核对 `alembic_version` 已到 head（不再调 `create_all`），并在每个用例开始前清空六张业务表。
 `test.log` 是 `python -m pytest -v` 的真实输出：23 passed, 1 warning（Python 3.14.3 / pytest 9.1.1）。
 那条 warning 来自 starlette 对 httpx 的弃用提示，不影响结果。
 
@@ -139,7 +142,8 @@ python -m pytest -v
 - `psql \d deposits`：含 `"ck_deposits_balance_cents_non_negative" CHECK (balance_cents >= 0)`、
   `uq_deposits_installment` 唯一约束，以及指向它的 `ON DELETE RESTRICT` 外键。
 - `psql \d event_dedup`：含 `ix_event_dedup_org_id`、`ix_event_dedup_site_id` 与 `uq_event_dedup_event_handler`。
-- **测试未在 PG16 上运行**：`tests/conftest.py` 把库地址写死为 `sqlite://`，所以 pytest 永远用 SQLite 内存库；PG 上的证据只有上面四条（迁移往返、`alembic check`、两张表的 `\d`）。最新一次本地 pytest 为 25 项通过，见 `repo/test.log`。
+- **测试已在 PG16 上全量运行**：`tests/conftest.py` 支持 `DEPOSIT_TEST_DATABASE_URL`；指向 PG16 上的 `clawhunt_2892` 库后先 `alembic upgrade head`（退出码 0，`alembic_version=0001_deposit_ledger`）再跑全部用例，结果 `25 passed`、退出码 0，日志见 `evidence-server/pg16_alembic_upgrade.log` 与 `evidence-server/pg16_pytest_full.log`。最新一次本地（SQLite）pytest 仍为 25 项通过，见 `repo/test.log`。
+- **真库约束与并发幂等探针**：四条约束（余额 CHECK、两个唯一约束、两个 `ON DELETE RESTRICT` 外键）与并发幂等（两个线程同时确认同一笔抵扣、同时投递同一 `event_id`，各 20 轮）见 `evidence-server/pg16_constraints_probe.log` 与 `evidence-server/pg16_concurrency_idempotency.log`。
 
 **过程中修掉的一处真实缺陷**：第一次跑 `alembic check` **失败**（exit 255，**该次失败没有留存日志**），原因是迁移建出的库与 ORM 模型不一致——
 模型缺 `uq_deposits_installment` 唯一约束、三个外键缺 `ondelete=RESTRICT`、
@@ -149,11 +153,12 @@ python -m pytest -v
 
 其他限制：
 
-- 测试夹具固定用 SQLite 内存库（见 `tests/conftest.py`），**同一套测试没有在 PostgreSQL 16 上跑过**；
-  PG16 上验证的是迁移、`alembic check`、表结构、索引、外键与 CHECK（见上面的实跑记录）。
+- 测试夹具默认仍是 SQLite 内存库（本地开发用）；设置 `DEPOSIT_TEST_DATABASE_URL` 后，同一套测试已在 PostgreSQL 16 上跑过（见上面的实跑记录）。
 - 本机未安装 `psycopg`（服务器 venv 已装）；`requirements.txt` 中列出它供真实环境使用。
-- 事件消费者只测试了 `handle_event()` 与 `parse_event()`；`DepositReleaseConsumer.run_once()`
-  依赖真实 Redis，未实跑。
+- 事件消费者除 `handle_event()` 与 `parse_event()` 的单元测试外，`DepositReleaseConsumer.run_once()`
+  已在真实 Redis（db 2）上实跑：创建消费组 → 投递 → 读取 → 处理 → ACK，以及同一 `event_id` 重复投递的去重，
+  日志见 `evidence-server/redis_consumer_run_once.log` 与 `evidence-server/redis_consumer_dedup.log`；
+  `run_forever()` 常驻循环未实跑。
 - S2-IAM 桩要求请求头齐全，缺头返回 401；没有实现「缺头时默认 `roles=['finance']`」的免头默认值。
 - 退还申请金额在发起时按「押金余额 − 已规划抵扣额」计算；若财务随后拒绝某条核销，
   退还金额需重新发起，系统不会自动重算。

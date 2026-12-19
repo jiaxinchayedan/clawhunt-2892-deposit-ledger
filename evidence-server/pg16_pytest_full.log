@@ -1,0 +1,56 @@
+=== 订单 2892 返工：PostgreSQL 16 全量 pytest ===
+date: 2026-12-19T20:27:34+08:00
+cmd: python -m pytest -vv -s
+说明：pytest.ini 里 addopts = -q 会抵消 -v，故用 -vv 拿到逐条用例名；-s 让夹具打印的 alembic upgrade/版本核对输出可见。
+环境变量 DEPOSIT_TEST_DATABASE_URL 已设置，指向 clawhunt_2892（口令脱敏，不落日志）。
+
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /root/clawhunt-delivery/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /root/clawhunt-delivery/2892-rework/repo
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 25 items
+
+tests/test_deposit_offset.py::test_offset_marks_installment_received_and_reduces_balance == alembic upgrade head ==
+
+alembic_version=0001_deposit_ledger head=0001_deposit_ledger
+PASSED
+tests/test_deposit_offset.py::test_balance_unchanged_before_finance_confirmation PASSED
+tests/test_deposit_offset.py::test_offset_rejects_non_overdue_installment PASSED
+tests/test_deposit_offset.py::test_offset_rejects_amount_over_balance PASSED
+tests/test_deposit_offset.py::test_second_offset_on_same_installment_is_rejected_at_apply PASSED
+tests/test_deposit_offset.py::test_confirm_offset_rejects_when_installment_outstanding_insufficient PASSED
+tests/test_deposit_offset.py::test_balance_cents_check_constraint_rejects_negative PASSED
+tests/test_deposit_offset.py::test_balance_cents_check_declared_in_model_and_migration PASSED
+tests/test_deposit_refund.py::test_refund_rejects_mismatched_payee_name PASSED
+tests/test_deposit_refund.py::test_refund_created_when_payee_name_matches PASSED
+tests/test_deposit_refund.py::test_refund_rejects_amount_over_balance PASSED
+tests/test_invoicing.py::test_deposit_installment_excluded_from_invoice_list PASSED
+tests/test_invoicing.py::test_collection_rate_excludes_deposit PASSED
+tests/test_invoicing.py::test_invoice_items_route_excludes_deposit PASSED
+tests/test_invoicing.py::test_collection_rate_route_excludes_deposit PASSED
+tests/test_refund_execution.py::test_execute_blocked_without_both_approvals PASSED
+tests/test_refund_execution.py::test_execute_with_both_approvals PASSED
+tests/test_refund_execution.py::test_same_person_cannot_approve_both_levels PASSED
+tests/test_refund_execution.py::test_site_manager_cannot_approve_finance_level PASSED
+tests/test_release_flow.py::test_manual_release_creates_offset_and_refund PASSED
+tests/test_release_flow.py::test_consumer_event_is_idempotent PASSED
+tests/test_release_flow.py::test_deposit_received_event_is_idempotent PASSED
+tests/test_release_flow.py::test_same_event_id_different_handler_is_not_deduped PASSED
+tests/test_release_flow.py::test_parse_event_decodes_bytes_and_payload PASSED
+tests/test_release_flow.py::test_post_deposit_is_idempotent_per_installment PASSED
+
+=============================== warnings summary ===============================
+../../venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /root/clawhunt-delivery/venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_deposit_offset.py::test_offset_marks_installment_received_and_reduces_balance
+  /root/clawhunt-delivery/venv/lib/python3.12/site-packages/alembic/config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 25 passed, 2 warnings in 2.40s ========================
+pytest_exit=0

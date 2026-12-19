@@ -1,0 +1,67 @@
+=== 订单 2892 返工：PostgreSQL 16 真库约束探针 ===
+date: 2026-12-19T20:28:32+08:00
+db: clawhunt_2892
+脚本: probes/constraints_probe.py（服务器临时探针，不属于交付代码）
+
+== 0. 真库中的约束定义（pg_constraint）==
+  ck_deposits_balance_cents_non_negative [c] CHECK ((balance_cents >= 0))
+  release_requests_deposit_id_fkey [f] FOREIGN KEY (deposit_id) REFERENCES deposits(id) ON DELETE RESTRICT
+  uq_deposits_installment [u] UNIQUE (deposit_installment_id)
+  uq_event_dedup_event_handler [u] UNIQUE (event_id, handler)
+  writeoffs_deposit_id_fkey [f] FOREIGN KEY (deposit_id) REFERENCES deposits(id) ON DELETE RESTRICT
+
+== 已清空六张业务表，开始逐项探针 ==
+
+== 1. ck_deposits_balance_cents_non_negative（余额 CHECK）==
+
+[1a INSERT 负余额]
+  SQL: INSERT INTO deposits (id, org_id, site_id, created_at, created_by, updated_at, contract_id, company_name, receivable_amount, received_amount, balance_cents, status, payer_name) VALUES (%s, %s, %s, now(), 'probe', now(), %s, '虚构会员企业 A', 500000, 500000, -1, 'held', '虚构付款方 A')
+  结果: 被拒绝 sqlstate=23514 constraint=ck_deposits_balance_cents_non_negative
+  消息: new row for relation "deposits" violates check constraint "ck_deposits_balance_cents_non_negative"
+  对照：合法押金 id=3bcd0559-0dfb-43ba-aa21-1cd8ecaa5ad5 balance_cents=500000 插入成功
+
+[1b UPDATE 余额为负]
+  SQL: UPDATE deposits SET balance_cents = -1 WHERE id = %s
+  结果: 被拒绝 sqlstate=23514 constraint=ck_deposits_balance_cents_non_negative
+  消息: new row for relation "deposits" violates check constraint "ck_deposits_balance_cents_non_negative"
+
+== 2. uq_deposits_installment（唯一约束）==
+  第一条押金 id=9620f1d5-0a11-4084-8c7c-443faa6f1658 deposit_installment_id=3a8f6767-5528-436d-82e5-e95ad651e366 插入成功
+
+[2a 同一 deposit_installment_id 再插入]
+  SQL: INSERT INTO deposits (id, org_id, site_id, created_at, created_by, updated_at, contract_id, company_name, deposit_installment_id, receivable_amount, received_amount, balance_cents, status, payer_name) VALUES (%s, %s, %s, now(), 'probe', now(), %s, '虚构会员企业 A', %s, 500000, 500000, %s, 'held', '虚构付款方 A') RETURNING id
+  结果: 被拒绝 sqlstate=23505 constraint=uq_deposits_installment
+  消息: duplicate key value violates unique constraint "uq_deposits_installment"
+
+== 3. uq_event_dedup_event_handler（唯一约束）==
+  第一条 event_dedup(event_id=evt-probe-0001, handler=release_requested) 插入成功
+
+[3a 相同 event_id + 相同 handler]
+  SQL: INSERT INTO event_dedup (id, org_id, site_id, created_at, created_by, updated_at, event_id, handler, stream) VALUES (%s, %s, %s, now(), 'probe', now(), %s, %s, 'probe')
+  结果: 被拒绝 sqlstate=23505 constraint=uq_event_dedup_event_handler
+  消息: duplicate key value violates unique constraint "uq_event_dedup_event_handler"
+  3b 相同 event_id + 不同 handler：插入成功（幂等键是 event_id + handler）
+  event_dedup 中 evt-probe-0001 的行数 = 2
+
+== 4. writeoffs / release_requests 指向 deposits 的 ON DELETE RESTRICT ==
+
+[4a 删除有核销记录的押金]
+  SQL: DELETE FROM deposits WHERE id = %s
+  结果: 被拒绝 sqlstate=23503 constraint=writeoffs_deposit_id_fkey
+  消息: update or delete on table "deposits" violates foreign key constraint "writeoffs_deposit_id_fkey" on table "writeoffs"
+
+[4b 删除有退还申请的押金]
+  SQL: DELETE FROM deposits WHERE id = %s
+  结果: 被拒绝 sqlstate=23503 constraint=release_requests_deposit_id_fkey
+  消息: update or delete on table "deposits" violates foreign key constraint "release_requests_deposit_id_fkey" on table "release_requests"
+  4c 对照：删除没有任何子记录的押金 id=7bce8b33-153f-42d9-a460-526f76ad1d45 成功（说明 4a/4b 被拒来自 RESTRICT 外键）
+
+== 5. 探针结束后的行数 ==
+  deposits: 4
+  writeoffs: 1
+  release_requests: 1
+  event_dedup: 2
+  fee_items: 0
+
+已清空六张业务表，探针结束。
+probe_exit=0

@@ -1,0 +1,40 @@
+=== 订单 2892 返工：Redis 消费者同一 event_id 重复投递（幂等去重）===
+date: 2026-12-19T20:30:23+08:00
+脚本: probes/redis_consumer_probe.py（服务器临时探针，不属于交付代码）
+
+代码默认设置：stream=deposit.release_requested group=deposit-ledger consumer=deposit-ledger-1
+Redis 连接参数：{'host': '127.0.0.1', 'port': 56379, 'db': 2, 'himport_registry': HImportRegistry(), 'maint_notifications_pool_handler': <redis.maint_notifications.MaintNotificationsPoolHandler object at 0x771ead1c78f0>, 'maint_notifications_config': MaintNotificationsConfig(enabled=auto, proactive_reconnect=True, relaxed_timeout=10, endpoint_type=None, event_dispatcher=None), 'orig_host_address': '127.0.0.1', 'orig_socket_timeout': 5, 'orig_socket_connect_timeout': 5}
+Redis 版本：7.4.10；当前库 DBSIZE=1
+事件内容：{"event_id": "evt-redis-2892-0001", "contract_id": "00000000-0000-4000-8000-000000000003", "org_id": "00000000-0000-4000-8000-000000000001", "site_id": "00000000-0000-4000-8000-000000000002", "requested_by": "probe:redis"}
+
+== 幂等去重：同一 event_id 再投递一次 ==
+-- 库内行数（第二次处理前）-- deposits=1 writeoffs=1 release_requests=1 event_dedup=1 fee_items=1
+-- Redis 状态（第二次投递前）--
+  XLEN deposit.release_requested = 1
+  XINFO GROUPS name=deposit-ledger consumers=1 pending=0 last-delivered-id=1797683417905-0 lag=0 entries-read=1
+  XPENDING deposit-ledger: {'pending': 0, 'min': None, 'max': None, 'consumers': []}
+  XADD deposit.release_requested payload={"event_id": "evt-redis-2892-0001", "contract_id": "00000000-0000-4000-8000-000000000003", "org_id": "00000000-0000-4000-8000-000000000001", "site_id": "00000000-0000-4000-8000-000000000002", "requested_by": "probe:redis"}
+  message_id=1797683423381-0
+-- Redis 状态（第二次投递后、读取前）--
+  XLEN deposit.release_requested = 2
+  XINFO GROUPS name=deposit-ledger consumers=1 pending=0 last-delivered-id=1797683417905-0 lag=1 entries-read=1
+  XPENDING deposit-ledger: {'pending': 0, 'min': None, 'max': None, 'consumers': []}
+
+== run_once()：读取 -> 处理（应被去重）-> ACK ==
+  [redis 调用] xgroup_create(args=('deposit.release_requested', 'deposit-ledger'), kwargs={'id': '0', 'mkstream': True})
+  [redis 调用] xreadgroup(args=('deposit-ledger', 'deposit-ledger-1', {'deposit.release_requested': '>'}), kwargs={'count': 10, 'block': 1000})
+  [redis 返回] stream=deposit.release_requested id=1797683423381-0 fields={'payload': '{"event_id": "evt-redis-2892-0001", "contract_id": "00000000-0000-4000-8000-000000000003", "org_id": "00000000-0000-4000-8000-000000000001", "site_id": "00000000-0000-4000-8000-000000000002", "requested_by": "probe:redis"}'}
+  [处理] handle_event 开始 event_id=evt-redis-2892-0001
+  [处理] handle_event 返回 skipped=True offsets=0 refund=无
+  [redis 调用] xack(args=('deposit.release_requested', 'deposit-ledger', b'1797683423381-0'), kwargs={})
+  [redis 返回] 1
+  run_once() 返回 handled=1
+-- Redis 状态（第二次 run_once 之后）--
+  XLEN deposit.release_requested = 2
+  XINFO GROUPS name=deposit-ledger consumers=1 pending=0 last-delivered-id=1797683423381-0 lag=0 entries-read=2
+  XPENDING deposit-ledger: {'pending': 0, 'min': None, 'max': None, 'consumers': []}
+-- 库内行数（第二次处理后）-- deposits=1 writeoffs=1 release_requests=1 event_dedup=1 fee_items=1
+  writeoff amount=120000 method=deposit_offset status=pending_finance
+  release_request amount=380000 payee=虚构付款方 A status=pending_approval
+  event_dedup event_id=evt-redis-2892-0001 handler=release_requested stream=deposit.release_requested
+probe_exit=0

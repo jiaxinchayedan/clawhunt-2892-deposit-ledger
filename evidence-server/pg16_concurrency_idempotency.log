@@ -1,0 +1,56 @@
+=== 订单 2892 返工：PostgreSQL 16 并发幂等探针 ===
+date: 2026-12-19T20:29:11+08:00
+db: clawhunt_2892
+脚本: probes/concurrency_probe.py（服务器临时探针，不属于交付代码）
+
+引擎：SQLAlchemy + psycopg，PostgreSQL 16；两个线程各用独立 Session/连接，用 Barrier 同时起跑。
+每场景 20 轮。
+
+== 场景 A：两个线程同时确认同一笔抵扣（confirm_offset）==
+A#01 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#02 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#03 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#04 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#05 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#06 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#07 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#08 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#09 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#10 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#11 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#12 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#13 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#14 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#15 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#16 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#17 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#18 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#19 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+A#20 T1:committed(confirmed) T2:committed(confirmed) | balance=380000 分期 received_amount=120000 status=received writeoffs=1 confirmed=1 | 只生效一次=True
+场景 A 汇总：20 轮中 20 轮最终状态为「余额只扣一次」（balance=380000、分期 received=120000、核销 1 条且为 confirmed）；其中 0 轮有线程报错。
+
+== 场景 B：两个线程同时投递同一 event_id 的 deposit.release_requested ==
+B#01 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#02 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#03 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#04 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#05 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#06 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#07 T1:committed(skipped=False) T2:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#08 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#09 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#10 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#11 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#12 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#13 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#14 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#15 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#16 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#17 T1:committed(skipped=False) T2:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#18 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#19 T1:committed(skipped=False) T2:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+B#20 T1:error(IntegrityError sqlstate=23505 constraint=uq_event_dedup_event_handler) T2:committed(skipped=False) | writeoffs=1 release_requests=1 event_dedup=1 balance=500000 | 只生效一次=True
+场景 B 汇总：20 轮中 20 轮最终状态为「核销 1 条 + 退还申请 1 条 + event_dedup 1 条」；20 轮出现唯一约束冲突（23505），0 轮有线程走 event_seen 跳过。
+
+已清空六张业务表，探针结束。
+probe_exit=0
