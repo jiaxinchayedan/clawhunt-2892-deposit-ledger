@@ -52,14 +52,14 @@ test.log                        本仓库最近一次 pytest 的真实输出
 
 | 变量 | 说明 |
 | --- | --- |
-| `DATABASE_URL` | SQLAlchemy 连接串，如 `postgresql+psycopg://user:***@host:5432/db` |
+| `DATABASE_URL` | SQLAlchemy 连接串，如 `postgresql+psycopg://user:pass@host:5432/db` |
 | `REDIS_URL` | 事件消费者连接串 |
 | `IAM_BASE_URL` / `IAM_TOKEN` | S2-IAM 接入地址与凭据（桩模式下可不设） |
 | `DEPOSIT_STREAM` / `DEPOSIT_GROUP` / `DEPOSIT_CONSUMER` | 消费者流名、组名、消费者名（可选） |
 | `DEPOSIT_TEST_DATABASE_URL` | 仅测试用：设置后夹具在该库上跑迁移并用它跑用例（不设则用 SQLite 内存库） |
 
 ```bash
-export DATABASE_URL='postgresql+psycopg://user:***@localhost:5432/deposit'
+export DATABASE_URL='postgresql+psycopg://user:pass@localhost:5432/deposit'
 alembic upgrade head
 uvicorn app.main:app
 ```
@@ -73,7 +73,7 @@ python -m pytest -v
 默认使用 SQLite 内存库 + `create_all`（见 `tests/conftest.py`），不依赖 PostgreSQL 与 Redis；
 设置 `DEPOSIT_TEST_DATABASE_URL`（PostgreSQL 连接串）后，夹具改为在该库上执行 `alembic upgrade head`、
 核对 `alembic_version` 已到 head（不再调 `create_all`），并在每个用例开始前清空六张业务表。
-`test.log` 是 `python -m pytest -v` 的真实输出：23 passed, 1 warning（Python 3.14.3 / pytest 9.1.1）。
+`test.log` 是 `python -m pytest -v` 的真实输出：25 passed, 1 warning（Python 3.14.3 / pytest 9.1.1）。
 那条 warning 来自 starlette 对 httpx 的弃用提示，不影响结果。
 
 ## 接口
@@ -129,7 +129,7 @@ python -m pytest -v
 
 已产出：
 
-- `test.log`：`python -m pytest -v` 的真实输出，23 passed / 0 failed / 0 skipped，1 warning。
+- `test.log`：`python -m pytest -v` 的真实输出，25 passed / 0 failed / 0 skipped，1 warning。
   5 个测试文件分别覆盖：抵扣与核销确认（含 `balance_cents` CHECK 违反断言）、户名不一致 422 与超余额 422、
   单级审批 409 与两级后 200 及同一人兼两级 409、押金不出现在开票列表且不计回款率（含两个只读路由）、事件幂等。
 - `alembic upgrade head --sql`（离线，退出码 0）：生成的 DDL 含六张表与

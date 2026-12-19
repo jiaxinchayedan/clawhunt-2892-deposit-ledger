@@ -33,7 +33,7 @@
 ## 运行与验证
 
 ```bash
-export DATABASE_URL='postgresql+psycopg://user:***@host:5432/db'
+export DATABASE_URL='postgresql+psycopg://user:pass@host:5432/db'
 alembic upgrade head
 uvicorn app.main:app
 python -m pytest -v
@@ -46,7 +46,7 @@ python -m pytest -v
 - **真库约束探针**（`evidence-server/pg16_constraints_probe.log`）：`ck_deposits_balance_cents_non_negative`（插入与更新负余额均被拒，sqlstate 23514）、`uq_deposits_installment` 与 `uq_event_dedup_event_handler`（重复插入被拒，sqlstate 23505）、`writeoffs_deposit_id_fkey` 与 `release_requests_deposit_id_fkey`（删除有子记录的押金被拒，sqlstate 23503）；删除无子记录的押金成功，说明拒绝确实来自 RESTRICT 外键。
 - **并发幂等探针**（`evidence-server/pg16_concurrency_idempotency.log`）：两个线程同时确认同一笔抵扣 20 轮，最终状态均为余额只扣一次（balance=380000、分期 received=120000、核销 1 条）——注意这一项两个线程都提交了事务，最终一致来自应用层先读后写（写绝对值），库层没有针对重复确认的行锁或唯一约束；两个线程同时投递同一 `event_id` 20 轮，均为核销 1 条 + 退还申请 1 条 + `event_dedup` 1 条，20 轮都由 `uq_event_dedup_event_handler`（23505）挡下输家并整体回滚。
 - **Redis 消费者实跑**（Redis 7，db 2，流 `deposit.release_requested`、组 `deposit-ledger`；日志 `evidence-server/redis_consumer_run_once.log`、`evidence-server/redis_consumer_dedup.log`）：创建消费组 → `XADD` 投递 → `run_once()` 用 `XREADGROUP` 读取 → `handle_event` 处理（`skipped=False`，生成 1 条核销与 1 条退还申请）→ `XACK` 返回 1，`XPENDING` 归零；同一 `event_id` 再投递一次，`handle_event` 返回 `skipped=True`，库内行数不变。
-- **README 同步**：`repo/README.md` 中「测试未在 PostgreSQL 16 上运行」「`run_once()` 未实跑」「同一套测试没有在 PG16 上跑过」三处已失效的表述已同步更新，其余内容未改。
+- **README 同步**：`repo/README.md` 相对上一版（提交 `866daa3`）的实际改动为：三处已失效的表述（「测试未在 PostgreSQL 16 上运行」「`run_once()` 未实跑」「同一套测试没有在 PG16 上跑过」）改写为已实跑记录；新增 `DEPOSIT_TEST_DATABASE_URL` 环境变量表行及「测试」一节对该变量的说明；新增「真库约束与并发幂等探针」条目；并把两处 `test.log` 的 `23 passed` 表述更正为 `25 passed`。代码、测试与迁移未改动。
 - 迁移往返与 `alembic check`（PostgreSQL 16，日志 `evidence-server/2892_pg_evidence_v2.log`）：`downgrade base` / `upgrade head` / `downgrade -1` / `upgrade head` / `alembic check` 五条命令**退出码均为 0**，`alembic check` 输出 `No new upgrade operations detected.`。
 - `psql \d deposits`：含 `"ck_deposits_balance_cents_non_negative" CHECK (balance_cents >= 0)`、`uq_deposits_installment` 唯一约束，以及 `release_requests` / `writeoffs` 指向它的 `ON DELETE RESTRICT` 外键。
 - `psql \d event_dedup`：含 `uq_event_dedup_event_handler` 唯一约束与 `ix_event_dedup_org_id`、`ix_event_dedup_site_id` 索引。

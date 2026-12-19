@@ -1,15 +1,17 @@
-# 订单 2892 返工：本地待发布内容 与 远程实跑所用代码 的 MD5 对照
+# 订单 2892 返工：最终待发布文件 MD5 登记表（与远程实跑副本对照）
 
-生成时间（服务器）：2026-12-19T20:33:11+08:00
-本地待发布目录：C:\minicode\clawhunt\tmp\publish-rev\clawhunt-2892-deposit-ledger\
+生成时间：2026-12-19T21:17:59+08:00（本地重新生成，并逐个重算 MD5）
+本地待发布目录：C:\minicode\clawhunt\tmp\publish-rev\clawhunt-2892-deposit-ledger\（repo/ 与 evidence-server/）
 远程实跑目录：root@139.9.217.108:/root/clawhunt-delivery/2892-rework/（repo/ 与 evidence-server/）
-算法：MD5。本地用 PowerShell Get-FileHash -Algorithm MD5，远程用 md5sum；两侧逐文件比对。
-格式：<MD5>  <文件>  <结论>；若两侧不一致，会分别列出两个 MD5。
+发布映射：repo/ 下的文件推到仓库根目录（repo/README.md → README.md），evidence-server/ 保持同名目录，本地 10-solution.md 推为仓库根目录的 SOLUTION.md。
+算法：MD5。本表登记的每一个 MD5 都是**最终要推送的那个文件**的 MD5，已在本地用 PowerShell `Get-FileHash -Algorithm MD5` 逐个核过。
+格式：<MD5>  <文件>  <结论>；结论列说明该文件与远程实跑副本的关系。本表只登记最终待发布文件的 MD5，不列出服务器侧 MD5，避免与最终发布内容混淆。
+核对范围：与服务器副本的对照结论沿用 2026-12-19T20:33:11+08:00 那次核对（本次未重新登录服务器取哈希）；本次只重算本地最终文件的 MD5。
 
 ## 一、repo/（38 个文件）
 
 42addb87513d03d4220dc1a3f59dc00a  repo/.gitignore  一致
-8cda3d8c92c9685646794b2b2b02bcfa  repo/README.md  一致
+d62b6499d7d19f9a625ff920c30953f6  repo/README.md  本地最终版；远程实跑之后又修正了两处 `23 passed` → `25 passed` 的表述（仅文档，不影响测试），与远程实跑副本不同
 f6ccf861568d76a997a31822332f8179  repo/alembic.ini  一致
 5ea4fce2f70c2019dbdd19c7f15e18a1  repo/app/__init__.py  一致
 1c43c212ca0298a1d56cb70326c83004  repo/app/api/__init__.py  一致
@@ -38,7 +40,7 @@ fe0b9925645e7f6a03101efbb6849be2  repo/app/stubs/iam_stub.py  一致
 9cc4c5f87090f40303b4b14130cf79b4  repo/migrations/versions/0001_deposit_ledger.py  一致
 4a7ad83d6d7efb3b52eccf4c6420215f  repo/pytest.ini  一致
 cee18f540ba857a552d8ccba45db2b6e  repo/requirements.txt  一致
-a1de33477a346b9c9a5afde0aec6b82c  repo/test.log  一致
+a1de33477a346b9c9a5afde0aec6b82c  repo/test.log  一致（UTF-8 无 BOM + LF；订单目录与待发布目录均为该编码）
 d41d8cd98f00b204e9800998ecf8427e  repo/tests/__init__.py  一致
 d7518c3e3c6e51f48c6492fe58392b7f  repo/tests/conftest.py  一致
 5c8a432b2b77f2e458bf5e0341edda78  repo/tests/test_deposit_offset.py  一致
@@ -58,9 +60,17 @@ ae91f3ff92ee1788cc805ae29b96a729  evidence-server/pg16_constraints_probe.log  �
 76bf3e7c256b95ac8ca6f54b1b7d2f61  evidence-server/redis_consumer_dedup.log  一致（服务器实跑产出，下载后逐字节相同）
 fab82dae942422fcbe8b4546947a77e3  evidence-server/redis_consumer_run_once.log  一致（服务器实跑产出，下载后逐字节相同）
 
-## 三、说明
+## 三、SOLUTION.md（交付正文副本）
 
+29667a673f42a8dfcff258a1580dec81  SOLUTION.md  = 本地 10-solution.md 逐字节相同（未做任何脱敏）；远程实跑不涉及该文件
+
+## 四、说明
+
+- README.md 在远程实跑之后又修正了两处 `23 passed` → `25 passed` 的表述，不影响测试；其余文件与远程实跑副本一致。
+  （`evidence-server/2892_pg_evidence.log` 与 `evidence-server/2892_pg_evidence_v2.log` 是返工前既有日志，本就不在服务器实跑目录内，结论列已标注「仅本地」。）
+- README.md 与 SOLUTION.md 按本地原样发布，不做任何脱敏；脱敏只用于 evidence-server/ 下确实含口令的日志，本次核对这些日志均不含口令。
+- repo/test.log 为 UTF-8 无 BOM + LF（561 字节）；订单目录 deliveries/2026-12-13-p2892-deposit-ledger/repo/test.log 已就地转为同一编码，与待发布目录逐字节相同。
+- 待发布目录内的 repo/ 与订单目录 deliveries/2026-12-13-p2892-deposit-ledger/repo/ 内容完全一致。
 - repo/ 对照不含 `__pycache__/`、`.pytest_cache/`、`*.pyc`（仓库 .gitignore 已忽略；远程实跑会产生这些缓存，不参与对照）。
-- README.md 在实跑结束后做了文档更新并重新上传；app/、tests/、migrations/、alembic.ini、pytest.ini 自实跑起未再改动。
-- 待发布目录内的 repo/ 与订单目录 deliveries/2026-12-13-p2892-deposit-ledger/repo/ 内容一致，唯一差异是 repo/test.log：订单目录里是 UTF-16LE，发布目录按「UTF-8 无 BOM、LF」要求转成了 UTF-8（文本内容相同）。
+- app/、tests/、migrations/、alembic.ini、pytest.ini、requirements.txt、.gitignore 自远程实跑起未再改动。
 - 本文件自身（md5-parity-rework.txt）不登记 MD5。
